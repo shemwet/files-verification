@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width,inital-scale=1.0">
+        <title>posts uploads</title>
+        <script src="https://cdn.tailwindcss.com"></script>
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" xintegrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQK9kS2g9yJ6G6vXyT8y55K5j2n3O6c5D7n2hA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+        <style>
+            body ,html{
+                height: 100%;
+                margin: 0;
+                font-family: sans-serif;
+            }
+            input[type='file']::file-selector-button{
+                border: 2px solid rgb(177, 122, 228);
+                border-radius: 20px;
+                padding: 5px;
+                margin-right: 20px;
+                color: rgb(57, 57, 57);
+                font-weight: 550;
+                background-color: rgb(216, 227, 231);
+            }
+            input[type='button'].focus{
+                outline : none;
+            }
+            p{
+                color:#8a2be2;
+                font-weight: 600;
+            }
+            button:focus{
+                outline: none;
+            }
+            .overlay{
+                opacity: 0;
+                pointer-events: none;
+                transform: translateY(-40px);
+                transition: opacity .3s ease,transform .8s ease;
+            }
+            .send{
+                opacity: 0;
+                pointer-events: none;
+                transform : translateX(-60px);
+                transition: opacity .6s ease,transform .6s ease-out;
+            }
+            .send.ready{
+                opacity: 1;
+                pointer-events: all;
+                transform: translateX(0);                
+            }
+            .overlay.active{
+                opacity: 1;
+                pointer-events: all;
+                transform: translateY(0);
+            }
+            .preview {
+                width: 70px;
+                height: 100px;
+                object-fit: cover;
+                margin-right: 5px;
+                border-radius: 5px;
+            }
+            .notification{
+                top: 35%;
+                opacity: 0;
+                transition: opacity .5s ease;
+            }
+            .notification.time{
+                opacity: 1;
+            }
+        </style>
+    </head>
+    <body class="flex flex-col w-full justify-center items-center bg-white p-4 min-h-screen">
+        <div class="notification top-48 fixed z-50  bg-gray-800 text-white rounded-full p-2" id="notification">the notification block</div>
+        <div id="overlay" class="overlay  p-4  flex flex-col fixed w-full max-w-lg min-h-screen z-30 bg-white justify-center items-center">
+            <button id="back" class="absolute left-2 top-0 rounded-full p-2"><i class="fa-solid fa-arrow-left text-xl text-blue-900"></i></i></button>
+            <div class="bg-gray-200 w-full p-2 rounded-lg m-2">
+                <div id="postDiv" class="hidden">
+                    <p class="uppercase text-center"> upload your photos or videos</p>
+                    <input type="file" id="postFile" class="p-2 focus:outline-none" accept="image/*,video/*" multiple max="5">
+                    <div id="preview-div" class="flex items-center justify-center overflow-auto w-full"></div>
+                    <hr class="bg-gray-400 p-[.5px] m-2">
+                    <textarea id="caption" class="hidden focus:outline-none overflow-hidden text-purple-900 w-full p-2 rounded-lg border-2 border-purple-700 bg-purple-200 placeholder:text-violet-900" placeholder="add caption to your post ..."></textarea>
+                </div>
+                <div id="memesDiv" class="hidden">
+                    <p class="uppercase text-center">upload your audio, video, gif or image</p>
+                    <input type="file" id="memesFile" class="p-2 focus:outline-none" accept="image/*,video/*,audio/*">
+                    <div id="memes-preview" class="memes-preview"></div>
+                </div>
+            </div>
+            <ul id="instructions" class="w-full max-w-lg border border-gray-500 p-2 my-2 rounded-xl"></ul>
+            <button id="send" class="send self-end mx-2 px-4 py-2 border-2 border-purple-500 bg-blue-100 rounded-lg"><i class="fa-solid fa-check text-xl text-blue-800"></i></button>
+        </div>
+        <div class="w-full max-w-lg flex flex-col mb-4 justify-center items-center 
+                    bg-gray-200 p-4 rounded-lg">
+                <p class="uppercase pb-8 text-black">what do you want to post?</p>
+                <div id="inputDiv" class="grid grid-cols-2 rounded-xl container gap-1"> <!--just write any containers name irrelevalty for full width tailwind errors-->
+                    <button id="post" class="button p-2 bg-purple-400 rounded-lg">post</button>
+                    <button id="memes" class="button p-2 bg-purple-400 rounded-lg">memes</button>
+                </div>
+        </div>
+        <a href="/upload/profile-upload" class="w-full max-w-lg text-center bg-gray-400 rounded-xl p-2 mz-4 uppercase">edit profile</a>
+    </body>
+    <script>
+        document.addEventListener('DOMContentLoaded',()=>{
+        const postButton = document.getElementById('post');
+        const memesButton = document.getElementById('memes');
+        const postDiv = document.getElementById('postDiv');
+        const memesDiv = document.getElementById('memesDiv');
+        const postInput = document.getElementById('postFile');
+        const memesInput = document.getElementById('memesFile');
+        const overlay = document.getElementById('overlay');
+        const inputDiv = document.getElementById('inputDiv');
+        const caption = document.getElementById('caption');
+        const send = document.getElementById('send');
+        const back = document.getElementById('back');
+        const preview = document.getElementById('preview-div');
+        const memesPreview = document.getElementById('memes-preview');
+        const notification = document.getElementById('notification');
+        const instructions = document.getElementById('instructions');
+        let file,fileSize,fileType,duration,play,i,message,list,backendUrl,videoLimit = [];
+
+
+        function remove(){
+        preview.innerHTML = '';
+        preview.classList.add('hidden');
+        postInput.value = '';
+        memesInput.value = '';
+        caption.value = '';
+        memesPreview.classList.add('hidden');
+        caption.classList.add('hidden');
+        send.classList.remove('ready');
+        }
+
+        function notify(content){
+            notification.textContent = content;
+            notification.classList.add('time');
+            setTimeout(()=>{
+                notification.classList.remove('time');
+            },2700)
+            remove();
+        }
+        
+        function instruct(caller){
+            if (caller === 'post'){
+                list = document.createElement('li');
+                list.innerHTML = '- Post upto 10 files per single upload.<br>';
+                list.innerHTML += '- The limit is 2 videos per upload<br>'
+                list.innerHTML +=  '- File size must not exceed 20MB.'
+                instructions.appendChild(list);
+            }
+            if(caller === 'memes'){
+                list = document.createElement('li');
+                list.innerHTML = '- For video/audio the file should be 15s or lower. <br>';
+                list.innerHTML += '- Upload limit: 10MB or less.';
+                instructions.appendChild(list);                
+            }
+        }
+
+        back.addEventListener('click',()=>{
+            overlay.classList.remove('active');
+            remove();
+        })
+        send.addEventListener('click',()=>{
+            if(!postDiv.classList.contains('hidden') && memesDiv.classList.contains('hidden')){
+                // calling a function
+                const file  = postInput.files;
+                const text = caption.value || '';
+                const formData = new FormData();
+                formData.append('caption',text);
+
+                for (let x = 0; x < file.length ; x++){
+                    formData.append('postMedia',file[x]);
+                }
+                backendUrl = '/upload/posts'
+                sendData(backendUrl,formData);
+
+            }
+            if(!memesDiv.classList.contains('hidden') && postDiv.classList.contains('hidden')){
+                // calling a function
+                const memeFile = memesInput.files[0];
+                const formData = new FormData();
+                formData.append('meme',memeFile);
+                backendUrl = '/upload/memes'
+                sendData(backendUrl,formData);
+            }
+        })
+
+        inputDiv.addEventListener('click',(event)=>{
+            if (event.target === postButton){
+                postDiv.classList.remove('hidden');
+                memesDiv.classList.add('hidden');
+                overlay.classList.add('active');
+                instructions.textContent = ''
+                instruct('post')
+                instructions.classList.remove('hidden');
+            } else if(event.target === memesButton){
+                memesDiv.classList.remove('hidden');
+                postDiv.classList.add('hidden');
+                overlay.classList.add('active');
+                instructions.textContent = ''
+                instruct('memes');
+                instructions.classList.remove('hidden');
+            }
+        });
+        postInput.addEventListener('change',()=>{
+            if(postInput.files && postInput.files.length > 0){
+                if(postInput.files.length > 10){
+                    message = 'a maximum of 10 files is required please';
+                    return notify(message);
+                }
+                caption.classList.remove('hidden');
+                preview.textContent = '';
+                for (let x = 0; x < postInput.files.length; x++){
+                    const one = postInput.files[x];
+                    fileType = one.type.split('/').shift();
+
+                    if(fileType === 'video'){
+                        videoLimit.push('0');
+
+                        if(videoLimit.length > 2){
+                            message = 'not more than 2 videos please';
+                            return notify(message);
+                        }
+                    }
+                    fileSize = one.size/(1024*1024);
+                    if(fileSize > 20){
+                        message = 'a file is to large';
+                        notify(message);
+                        instructions.classList.remove('hidden');
+                        return;
+                    }
+                    if(fileType === 'image'){
+                        i = document.createElement('img');
+                    }
+                    if(fileType === 'video'){
+                        i = document.createElement('video');
+                    }
+                    i.className = 'preview';
+                    let url = URL.createObjectURL(one);
+                    i.src = url;
+                    preview.classList.remove('hidden');
+                    preview.appendChild(i);
+                }
+                setTimeout(()=>{
+                    send.classList.add('ready');
+                },500)
+            } else {
+                setTimeout(()=>{
+                    caption.classList.add('hidden');
+                },500)
+                send.classList.remove('ready');
+            }
+        });
+        memesInput.addEventListener('change',()=>{
+            if (memesInput.files && memesInput.files.length > 0){
+                send.classList.add('ready');
+                memesPreview.classList.remove('hidden');
+                memesPreview.innerHTML = '';
+
+                file = memesInput.files[0];
+                fileSize = file.size;
+                fileType = file.type.split('/').shift();
+                    fileUrl = URL.createObjectURL(file);
+                    if (fileType === 'image'){
+                        play = document.createElement('img');
+                        play.className = 'w-32 h-32 rounded-xl self-center m-auto object-cover';
+                    }
+                    if(fileType === 'video'){
+                        play = document.createElement('video');
+                        play.controls = true;
+                        play.className = 'w-full self-center';                        
+                    }
+                    if (fileType === 'audio'){
+                        play = document.createElement('audio');
+                        play.controls = true;
+                        play.className = 'w-full self-center';                        
+                    }
+                    play.src = fileUrl;
+                    play.addEventListener('loadedmetadata',()=>{
+                        duration = play.duration;
+                        if(fileSize > 10.5*1024*1024 || duration > 16 ){
+                            message = 'the file is too large or too long to be a meme';
+                            notify(message);
+                        }
+                    })
+                    memesPreview.appendChild(play);
+            } else {
+                instructions.classList.remove('hidden');
+                send.classList.remove('ready');
+            }
+        })
+        // ------------------------------------FUNCTIONS --------------------------------------------
+        async function sendData(destination,value){
+            try{
+                const response = await fetch(destination,{
+                    method : 'POST',
+                    body : value
+                })
+
+                const data = await response.json();
+
+                if(!response.ok){
+                    return notify(data.message);
+                }
+                notify(data.message);
+                remove();
+
+                // setTimeout(()=>{
+                //     window.location.href = '/profile/user-profile';
+                // },3000)
+            } catch (error){
+                message = 'database connection failed try again later';
+                notify(message);
+                console.error('connection error',error);
+            }
+        }
+        })
+    </script>
+</html>
